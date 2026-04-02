@@ -1,0 +1,123 @@
+name: incident-response-env
+version: "1.0.0"
+description: >
+  OpenEnv-compliant environment simulating real-world SRE (Site Reliability Engineering)
+  incident response. An AI agent monitors live production system alerts — CPU spikes,
+  memory leaks, cascading failures, traffic storms — and must diagnose and resolve them
+  before SLA breach or system crash. Modeled after how on-call engineers at tech companies
+  actually respond to PagerDuty/Grafana alerts.
+
+author: "incident-response-env"
+tags:
+  - openenv
+  - sre
+  - incident-response
+  - real-world
+  - microservices
+  - devops
+
+observation_space:
+  type: object
+  description: "System state visible to the agent at each step"
+  fields:
+    alerts:
+      type: "List[Alert]"
+      description: "Active system alerts with severity (critical/warning/info)"
+    services:
+      type: "List[ServiceMetrics]"
+      description: "Per-service metrics: CPU%, memory%, latency_ms, error_rate, connections, status"
+    logs:
+      type: "Dict[str, List[str]]"
+      description: "Recent log entries per service (last N lines)"
+    time_elapsed:
+      type: float
+      description: "Seconds elapsed since episode start"
+    sla_remaining:
+      type: float
+      description: "Seconds remaining before SLA breach"
+    step_count:
+      type: int
+      description: "Number of steps taken so far"
+    budget_remaining:
+      type: int
+      description: "Remaining action budget"
+    system_health_score:
+      type: float
+      range: [0.0, 1.0]
+      description: "Aggregate system health (1.0 = all services healthy)"
+    task_description:
+      type: string
+      description: "Natural language description of the current task objective"
+
+action_space:
+  type: object
+  description: "Agent actions available at each step"
+  fields:
+    action_type:
+      type: enum
+      values: [inspect, restart, scale_up, rollback, silence_alert, escalate, run_diagnostic]
+    target:
+      type: string
+      description: "Service name or alert ID to act on"
+    params:
+      type: object
+      description: "Optional action parameters"
+
+reward:
+  type: float
+  range: [-1.0, 1.0]
+  description: >
+    Dense reward signal provided at each step. Positive for correct diagnosis,
+    root cause identification, and service restoration. Negative for wrong restarts,
+    destructive actions, SLA breaches, and system crashes. Terminal bonus for
+    efficient resolution.
+
+tasks:
+  - id: 1
+    name: "Single Alert Triage"
+    difficulty: easy
+    description: >
+      Payment service is DOWN due to OOM kill. API Gateway shows elevated errors.
+      Identify root cause, inspect the failing service, and restore it.
+    max_steps: 15
+    sla_seconds: 300
+    optimal_solution_steps: 4
+    score_range: [0.0, 1.0]
+
+  - id: 2
+    name: "Cascading Failure"
+    difficulty: medium
+    description: >
+      Auth-service has a connection leak causing database pool exhaustion,
+      cascading to API Gateway and User Service failures. Must identify chain
+      and fix root cause (auth-service) — not just symptoms.
+    max_steps: 20
+    sla_seconds: 400
+    optimal_solution_steps: 6
+    score_range: [0.0, 1.0]
+
+  - id: 3
+    name: "Live Traffic Storm"
+    difficulty: hard
+    description: >
+      Black Friday traffic surge: 12 alerts firing simultaneously with only
+      10-step budget. Must prioritize revenue-critical services (payment-service,
+      api-gateway) over noise and non-critical services.
+    max_steps: 10
+    sla_seconds: 200
+    optimal_solution_steps: 5
+    score_range: [0.0, 1.0]
+
+endpoints:
+  reset: "POST /reset"
+  step: "POST /step"
+  state: "GET /state/{session_id}"
+  grade: "POST /grade"
+  health: "GET /health"
+
+infrastructure:
+  runtime: python3.11
+  min_vcpu: 2
+  min_memory_gb: 8
+  inference_timeout_minutes: 20
+  hf_space_tag: openenv
